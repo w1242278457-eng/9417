@@ -4,6 +4,7 @@
 @inject IProductImageUrlProvider ProductImages
 @attribute [StreamRendering]
 @attribute [Authorize]
+@implements IDisposable
 
 <PageTitle>Shopping Bag | AdventureWorks</PageTitle>
 <SectionContent SectionName="page-header-title">Shopping bag</SectionContent>
@@ -83,6 +84,7 @@
 <form @formname="update-cart" @onsubmit="@UpdateQuantityAsync"></form>
 
 @code {
+    IDisposable? basketStateSubscription;
     private IReadOnlyCollection<BasketItem>? basketItems;
 
     [SupplyParameterFromForm]
@@ -92,6 +94,19 @@
     public int? UpdateQuantityValue { get; set; }
 
     protected override async Task OnInitializedAsync()
+    {
+        basketStateSubscription = Basket.NotifyOnChange(
+            EventCallback.Factory.Create(this, UpdateBasketItemsAsync));
+
+        await UpdateBasketItemsAsync();
+    }
+
+    public void Dispose()
+    {
+        basketStateSubscription?.Dispose();
+    }
+
+    private async Task UpdateBasketItemsAsync()
     {
         basketItems = await Basket.GetBasketItemsAsync();
     }
@@ -111,6 +126,5 @@
         var id = UpdateQuantityId!.Value;
         var quantity = UpdateQuantityValue!.Value;
         await Basket.SetQuantityAsync(id, quantity);
-        basketItems = await Basket.GetBasketItemsAsync();
     }
 }
