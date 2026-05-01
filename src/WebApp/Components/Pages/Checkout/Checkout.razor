@@ -1,6 +1,7 @@
 ﻿@page "/checkout"
 @using System.Globalization
 @using System.ComponentModel.DataAnnotations
+@using System.Net
 @inject BasketState Basket
 @inject NavigationManager Nav
 @attribute [Authorize]
@@ -72,6 +73,21 @@
                 {
                     <div style="color: #dc2626; padding: 16px; background-color: #fef2f2; border-radius: 4px; margin-top: 16px;">
                         <strong>✗ @submitErrorMessage</strong>
+                        @if (!string.IsNullOrEmpty(submitErrorDetail))
+                        {
+                            <p style="margin: 8px 0 0 0; font-size: 13px; opacity: 0.8;">
+                                @submitErrorDetail
+                            </p>
+                        }
+                        <p style="margin: 8px 0 0 0; font-size: 13px;">
+                            <em>Your shopping bag is still intact. Please verify your information and try again.</em>
+                        </p>
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(submitWarningMessage))
+                {
+                    <div style="color: #92400e; padding: 16px; background-color: #fefce8; border-radius: 4px; margin-top: 16px;">
+                        <strong>⚠️ @submitWarningMessage</strong>
                     </div>
                 }
             </div>
@@ -85,6 +101,8 @@
     private ValidationMessageStore extraMessages = default!;
     private bool isSubmitting;
     private string? submitErrorMessage;
+    private string? submitErrorDetail;
+    private string? submitWarningMessage;
 
     [SupplyParameterFromForm]
     public BasketCheckoutInfo Info { get; set; } = default!;
@@ -127,6 +145,9 @@
         }
 
         submitErrorMessage = null;
+        submitErrorDetail = null;
+        submitWarningMessage = null;
+        
         await PerformCustomValidationAsync();
 
         if (editContext.Validate())
@@ -136,10 +157,29 @@
             {
                 await HandleValidSubmitAsync();
             }
+            catch (HttpRequestException ex) when (ex.StatusCode >= HttpStatusCode.BadRequest && ex.StatusCode < HttpStatusCode.InternalServerError)
+            {
+                isSubmitting = false;
+                submitErrorMessage = "Unable to place order";
+                submitErrorDetail = ex.Message;
+            }
+            catch (HttpRequestException ex)
+            {
+                isSubmitting = false;
+                submitErrorMessage = "Service unavailable";
+                submitErrorDetail = "The ordering service is temporarily unavailable. Please try again in a moment.";
+            }
+            catch (InvalidOperationException ex)
+            {
+                isSubmitting = false;
+                submitErrorMessage = "Unable to place order";
+                submitErrorDetail = ex.Message;
+            }
             catch (Exception ex)
             {
                 isSubmitting = false;
-                submitErrorMessage = "Failed to place order. Please check your network connection and try again.";
+                submitErrorMessage = "Unexpected error";
+                submitErrorDetail = "Please try again or contact support if the problem persists.";
             }
         }
     }
@@ -155,7 +195,8 @@
     {
         extraMessages.Clear();
 
-        if ((await Basket.GetBasketItemsAsync()).Count == 0)
+        var basketItems = await Basket.GetBasketItemsAsync();
+        if (basketItems.Count == 0)
         {
             extraMessages.Add(new FieldIdentifier(Info, ""), "Your cart is empty");
         }

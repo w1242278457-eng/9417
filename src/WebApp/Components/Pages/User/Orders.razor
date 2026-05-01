@@ -18,10 +18,27 @@ else if (orders.Length == 0)
 {
     if (isFromCheckout)
     {
-        <p>
-            <em>⏳</em> <strong>Processing your order...</strong><br />
-            <small>This may take a few moments. We'll automatically update when your order is ready.</small>
-        </p>
+        if (isPolling)
+        {
+            <p>
+                <em>⏳</em> <strong>Processing your order...</strong><br />
+                <small>This may take a few moments. We'll automatically update when your order is ready.</small>
+            </p>
+        }
+        else if (hasPollingCompleted)
+        {
+            <p>
+                <em>⚠️</em> <strong>Still processing...</strong><br />
+                <small>Your order is being created in our system. It may appear in a moment. You can <a href="" onclick="event.preventDefault(); window.location.reload();">refresh</a> to check again.</small>
+            </p>
+        }
+        else
+        {
+            <p>
+                <em>⏳</em> <strong>Processing your order...</strong><br />
+                <small>This may take a few moments.</small>
+            </p>
+        }
     }
     else if (isPolling)
     {
@@ -34,7 +51,7 @@ else if (orders.Length == 0)
 }
 else
 {
-    @if (isFromCheckout && orders.Length > 0)
+    @if (isFromCheckout && justPlacedOrder)
     {
         <p style="color: #16a34a; padding: 8px 16px; background-color: #f0fdf4; border-radius: 4px; margin-bottom: 16px;">
             <strong>✓ Order placed successfully!</strong>
@@ -84,6 +101,10 @@ else
     public bool IsFromCheckoutQuery { get; set; }
 
     private bool isFromCheckout;
+    private bool hasPollingCompleted;
+    private bool justPlacedOrder;
+    private int _initialOrderCount;
+
     private int MaxPollingAttempts => isFromCheckout ? CheckoutMaxPollingAttempts : DefaultMaxPollingAttempts;
     private int PollingIntervalMs => isFromCheckout ? CheckoutPollingIntervalMs : DefaultPollingIntervalMs;
     private bool isPolling => _pollingTimer != null && _pollingAttempts < MaxPollingAttempts;
@@ -96,31 +117,46 @@ else
     protected override async Task OnInitializedAsync()
     {
         orders = await OrderingService.GetOrders();
+        _initialOrderCount = orders.Length;
 
         if (orders.Length == 0)
         {
             StartPolling();
+        }
+        else if (isFromCheckout)
+        {
+            justPlacedOrder = true;
         }
     }
 
     private void StartPolling()
     {
         _pollingAttempts = 0;
+        hasPollingCompleted = false;
         _pollingTimer = new System.Threading.Timer(async _ =>
         {
             _pollingAttempts++;
             var newOrders = await OrderingService.GetOrders();
 
-            if (newOrders.Length > 0 || _pollingAttempts >= MaxPollingAttempts)
+            bool shouldStopPolling = newOrders.Length > 0 || _pollingAttempts >= MaxPollingAttempts;
+            bool hasNewOrders = newOrders.Length > _initialOrderCount;
+
+            if (shouldStopPolling)
             {
                 _pollingTimer?.Dispose();
                 _pollingTimer = null;
+                hasPollingCompleted = true;
             }
 
-            if (newOrders.Length > orders?.Length || (orders == null && newOrders.Length > 0))
+            if (hasNewOrders)
             {
                 orders = newOrders;
-                StateHasChanged();
+                justPlacedOrder = isFromCheckout;
+                _ = InvokeAsync(StateHasChanged);
+            }
+            else if (shouldStopPolling)
+            {
+                _ = InvokeAsync(StateHasChanged);
             }
         }, null, PollingIntervalMs, PollingIntervalMs);
     }
