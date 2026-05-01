@@ -16,28 +16,28 @@
                 <h2>Shipping address</h2>
                 <label>
                     Address
-                    <InputText @bind-Value="@Info.Street" />
+                    <InputText @bind-Value="@Info.Street" disabled="@isSubmitting" />
                     <ValidationMessage For="@(() => Info.Street)" />
                 </label>
                 <div class="form-group">
                     <div class="form-group-item">
                         <label>
                             City
-                            <InputText @bind-Value="@Info.City" />
+                            <InputText @bind-Value="@Info.City" disabled="@isSubmitting" />
                             <ValidationMessage For="@(() => Info.City)" />
                         </label>
                     </div>
                     <div class="form-group-item">
                         <label>
                             State
-                            <InputText @bind-Value="@Info.State" />
+                            <InputText @bind-Value="@Info.State" disabled="@isSubmitting" />
                             <ValidationMessage For="@(() => Info.State)" />
                         </label>
                     </div>
                     <div class="form-group-item">
                         <label>
                             Zip code
-                            <InputText @bind-Value="@Info.ZipCode" />
+                            <InputText @bind-Value="@Info.ZipCode" disabled="@isSubmitting" />
                             <ValidationMessage For="@(() => Info.ZipCode)" />
                         </label>
                     </div>
@@ -45,16 +45,35 @@
                 <div>
                     <label>
                         Country
-                        <InputText @bind-Value="@Info.Country" />
+                        <InputText @bind-Value="@Info.Country" disabled="@isSubmitting" />
                         <ValidationMessage For="@(() => Info.Country)" />
                     </label>
                 </div>
             </div>
             <div class="form-section">
                 <div class="form-buttons">
-                    <a href="cart" class="button button-secondary"><img role="presentation" src="icons/arrow-left.svg" />Back to the shopping bag</a>
-                    <button class="button button-primary" type="submit">Place order</button>
+                    <a href="cart" class="button button-secondary" disabled="@isSubmitting">
+                        <img role="presentation" src="icons/arrow-left.svg" />
+                        Back to the shopping bag
+                    </a>
+                    <button class="button button-primary" type="submit" disabled="@isSubmitting">
+                        @if (isSubmitting)
+                        {
+                            <span>Placing order...</span>
+                        }
+                        else
+                        {
+                            <span>Place order</span>
+                        }
+                    </button>
                 </div>
+
+                @if (!string.IsNullOrEmpty(submitErrorMessage))
+                {
+                    <div style="color: #dc2626; padding: 16px; background-color: #fef2f2; border-radius: 4px; margin-top: 16px;">
+                        <strong>✗ @submitErrorMessage</strong>
+                    </div>
+                }
             </div>
         </div>
         <ValidationSummary />
@@ -64,6 +83,8 @@
 @code {
     private EditContext editContext = default!;
     private ValidationMessageStore extraMessages = default!;
+    private bool isSubmitting;
+    private string? submitErrorMessage;
 
     [SupplyParameterFromForm]
     public BasketCheckoutInfo Info { get; set; } = default!;
@@ -100,11 +121,26 @@
 
     private async Task HandleSubmitAsync()
     {
+        if (isSubmitting)
+        {
+            return;
+        }
+
+        submitErrorMessage = null;
         await PerformCustomValidationAsync();
 
         if (editContext.Validate())
         {
-            await HandleValidSubmitAsync();
+            isSubmitting = true;
+            try
+            {
+                await HandleValidSubmitAsync();
+            }
+            catch (Exception ex)
+            {
+                isSubmitting = false;
+                submitErrorMessage = "Failed to place order. Please check your network connection and try again.";
+            }
         }
     }
 
@@ -112,7 +148,7 @@
     {
         Info.CardTypeId = 1;
         await Basket.CheckoutAsync(Info);
-        Nav.NavigateTo("user/orders");
+        Nav.NavigateTo("user/orders?fromCheckout=true");
     }
 
     private async Task PerformCustomValidationAsync()

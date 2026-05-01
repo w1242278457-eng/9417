@@ -12,11 +12,18 @@
 <div class="orders">
 @if (orders is null)
 {
-    <p>Loading...</p>
+    <p>Loading orders...</p>
 }
 else if (orders.Length == 0)
 {
-    if (isPolling)
+    if (isFromCheckout)
+    {
+        <p>
+            <em>⏳</em> <strong>Processing your order...</strong><br />
+            <small>This may take a few moments. We'll automatically update when your order is ready.</small>
+        </p>
+    }
+    else if (isPolling)
     {
         <p>Checking for new orders...</p>
     }
@@ -27,6 +34,13 @@ else if (orders.Length == 0)
 }
 else
 {
+    @if (isFromCheckout && orders.Length > 0)
+    {
+        <p style="color: #16a34a; padding: 8px 16px; background-color: #f0fdf4; border-radius: 4px; margin-bottom: 16px;">
+            <strong>✓ Order placed successfully!</strong>
+        </p>
+    }
+
     <ul class="orders-list">
         <li class="orders-header orders-item">
             <div>Number</div>
@@ -61,10 +75,23 @@ else
     private OrderRecord[]? orders;
     private System.Threading.Timer? _pollingTimer;
     private int _pollingAttempts;
-    private const int MaxPollingAttempts = 10;
-    private const int PollingIntervalMs = 2000;
+    private const int DefaultMaxPollingAttempts = 5;
+    private const int DefaultPollingIntervalMs = 2000;
+    private const int CheckoutMaxPollingAttempts = 15;
+    private const int CheckoutPollingIntervalMs = 1000;
 
+    [SupplyParameterFromQuery(Name = "fromCheckout")]
+    public bool IsFromCheckoutQuery { get; set; }
+
+    private bool isFromCheckout;
+    private int MaxPollingAttempts => isFromCheckout ? CheckoutMaxPollingAttempts : DefaultMaxPollingAttempts;
+    private int PollingIntervalMs => isFromCheckout ? CheckoutPollingIntervalMs : DefaultPollingIntervalMs;
     private bool isPolling => _pollingTimer != null && _pollingAttempts < MaxPollingAttempts;
+
+    protected override void OnInitialized()
+    {
+        isFromCheckout = IsFromCheckoutQuery;
+    }
 
     protected override async Task OnInitializedAsync()
     {
